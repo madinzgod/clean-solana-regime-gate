@@ -20,6 +20,7 @@ NAME_CAP = 0.245
 
 _history = {}
 _rebalances = 0
+_last_rebalance = None
 
 
 def _returns(closes):
@@ -100,7 +101,7 @@ def _orders(state, targets):
 
 
 def on_batch(state, batch):
-    global _rebalances
+    global _rebalances, _last_rebalance
     for bar in batch["bars"]:
         closes = _history.setdefault(bar["symbol"], [])
         closes.append(int(bar["c"]))
@@ -131,7 +132,12 @@ def on_batch(state, batch):
         else 0.0
     )
     brake = deployed > 0.10 and mean6 < -0.025
-    scheduled = state.seq % REBALANCE_EVERY == 0
+    # First decision as soon as the 9-bar history exists, then every 12
+    # bars from there; waiting for a fixed seq phase would sit in cash
+    # through the opening move the gate is meant to catch.
+    scheduled = (
+        _last_rebalance is None or state.seq - _last_rebalance >= REBALANCE_EVERY
+    )
     if not scheduled and not brake:
         return []
 
@@ -142,6 +148,7 @@ def on_batch(state, batch):
         targets = _targets(ranked, mean9, breadth, _rebalances)
     if scheduled:
         _rebalances += 1
+        _last_rebalance = state.seq
     return _orders(state, targets)
 
 
