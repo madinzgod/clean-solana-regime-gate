@@ -16,13 +16,13 @@ import makefun_bars
 
 LOOK = 9            # hours for the main momentum / regime read
 GATE_MID = 0.004    # 9h mean above this: mild regime
-GATE_FULL = 0.012   # 9h mean above this: full deployment
-MID_TOTAL = 0.35    # equity fraction deployed in the mild regime
+GATE_FULL = 0.010   # v5: 9h mean above this: full deployment
+MID_TOTAL = 0.40    # v5: equity fraction deployed in the mild regime
 FULL_TOTAL = 0.98   # equity fraction deployed in the strong regime
 TOP = 4             # names held when deployed (cap is 25% per name)
-PROBE = 0.008       # per-name probe weight while risk-off
-REBAL = 12          # hours between scheduled rebalances
-BRAKE_6H = -0.025   # 6h mean below this: exit now, do not wait
+PROBE = 0.01        # per-name probe weight while risk-off
+REBAL = 8           # v5: hours between scheduled rebalances (fresher seats)
+BRAKE_6H = -0.02    # v5: 6h mean below this: exit now, do not wait
 BAND = 0.002        # ignore target drifts smaller than this equity share
 SLIP_BPS = 300      # generous bound; real cost is fee+slippage+impact
 
@@ -44,21 +44,10 @@ class Bot:
         rets = {s: self._ret(s, LOOK) for s in symbols}
         rets6 = {s: self._ret(s, 6) for s in symbols}
         # Rank on the 9h move, tilted by the fresher 6h move so a name that
-        # already rolled over does not keep its seat on old strength, and
-        # penalised by 24h realised volatility (v4): between two names with
-        # the same momentum, the calmer one keeps more of it after the
-        # next-open fill and is less likely to trip the brake alone.
-        def vol(symbol):
-            h = self.hist[symbol][-25:]
-            if len(h) < 3:
-                return 0.0
-            steps = [h[i] / h[i - 1] - 1.0 for i in range(1, len(h))]
-            mean_step = sum(steps) / len(steps)
-            var = sum((x - mean_step) ** 2 for x in steps) / len(steps)
-            return var ** 0.5
-
-        score = {s: rets[s] + 0.5 * (rets6[s] or 0.0) - 2.0 * vol(s)
-                 for s in symbols}
+        # already rolled over does not keep its seat on old strength. (A
+        # volatility penalty was tried and dropped: it systematically
+        # benched the names carrying the move.)
+        score = {s: rets[s] + 0.5 * (rets6[s] or 0.0) for s in symbols}
         ranked = sorted(symbols, key=lambda s: (-score[s], s))
         mean = sum(rets.values()) / len(rets)
         if brake or mean <= GATE_MID:
