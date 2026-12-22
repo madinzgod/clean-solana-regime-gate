@@ -14,9 +14,9 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor"))
 import makefun_bars
 
-LOOK = 9            # hours for the main momentum / regime read
-GATE_MID = 0.004    # 9h mean above this: half deployment
-GATE_FULL = 0.012   # 9h mean above this: full deployment
+LOOK = 6            # hours for the main momentum / regime read (v2: faster)
+GATE_MID = 0.003    # 6h mean above this: half deployment
+GATE_FULL = 0.008   # 6h mean above this: full deployment, earlier bull capture
 MID_TOTAL = 0.35    # equity fraction deployed in the mild regime
 FULL_TOTAL = 0.98   # equity fraction deployed in the strong regime
 TOP = 4             # names held when deployed (cap is 25% per name)
