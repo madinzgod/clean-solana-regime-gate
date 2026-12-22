@@ -16,8 +16,8 @@ import makefun_bars
 
 LOOK = 9            # hours for the main momentum / regime read
 GATE_MID = 0.004    # 9h mean above this: mild regime
-GATE_FULL = 0.02    # v3: only a decisive 9h mean earns full deployment
-MID_TOTAL = 0.0     # v3: no mid deployment; probe until the trend is real
+GATE_FULL = 0.012   # 9h mean above this: full deployment
+MID_TOTAL = 0.35    # equity fraction deployed in the mild regime
 FULL_TOTAL = 0.98   # equity fraction deployed in the strong regime
 TOP = 4             # names held when deployed (cap is 25% per name)
 PROBE = 0.008       # per-name probe weight while risk-off
@@ -44,8 +44,21 @@ class Bot:
         rets = {s: self._ret(s, LOOK) for s in symbols}
         rets6 = {s: self._ret(s, 6) for s in symbols}
         # Rank on the 9h move, tilted by the fresher 6h move so a name that
-        # already rolled over does not keep its seat on old strength.
-        score = {s: rets[s] + 0.5 * (rets6[s] or 0.0) for s in symbols}
+        # already rolled over does not keep its seat on old strength, and
+        # penalised by 24h realised volatility (v4): between two names with
+        # the same momentum, the calmer one keeps more of it after the
+        # next-open fill and is less likely to trip the brake alone.
+        def vol(symbol):
+            h = self.hist[symbol][-25:]
+            if len(h) < 3:
+                return 0.0
+            steps = [h[i] / h[i - 1] - 1.0 for i in range(1, len(h))]
+            mean_step = sum(steps) / len(steps)
+            var = sum((x - mean_step) ** 2 for x in steps) / len(steps)
+            return var ** 0.5
+
+        score = {s: rets[s] + 0.5 * (rets6[s] or 0.0) - 2.0 * vol(s)
+                 for s in symbols}
         ranked = sorted(symbols, key=lambda s: (-score[s], s))
         mean = sum(rets.values()) / len(rets)
         if brake or mean <= GATE_MID:
