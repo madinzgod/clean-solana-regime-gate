@@ -1,9 +1,12 @@
-"""Clean Solana Regime Gate.
+"""Clean Solana Regime Gate (v10 re-author).
 
 Cross-sectional 9-hour momentum decides how much capital is deployed;
 6-hour momentum only tilts the ranking and acts as an hourly brake.
 Risk-off still rotates small probe positions so the entry keeps trading
-instead of sitting in cash for the whole window.
+instead of sitting in cash for the whole window. v10 tightens the
+hourly brake to -2.0% mean 6h return (from -2.5%) so a fast reversal
+exits to the probe pair one bar sooner, and lifts mid-regime deployment
+to 40% (from 35%) so a confirmed-but-not-euphoric tape is not underweight.
 """
 
 import os
@@ -17,6 +20,7 @@ DRIFT_BAND = 0.004
 MAX_SLIPPAGE_BPS = 300
 REBALANCE_EVERY = 12
 NAME_CAP = 0.245
+BRAKE_MEAN6 = -0.020
 
 _history = {}
 _rebalances = 0
@@ -42,11 +46,11 @@ def _targets(ranked, mean9, breadth, rotation):
         return {symbol: NAME_CAP for symbol, _, _ in ranked[:4]}
 
     # Mid regime (also the fallback when strength lacks breadth):
-    # 35% spread equally over positive top-4 names, capped per name.
+    # 40% spread equally over positive top-4 names, capped per name.
     chosen = [symbol for symbol, ret9, _ in ranked[:4] if ret9 > 0]
     if not chosen:
         chosen = [symbol for symbol, _, _ in ranked[:2]]
-    weight = min(NAME_CAP, 0.35 / len(chosen))
+    weight = min(NAME_CAP, 0.40 / len(chosen))
     return {symbol: weight for symbol in chosen}
 
 
@@ -131,7 +135,7 @@ def on_batch(state, batch):
         if state.equity > 0
         else 0.0
     )
-    brake = deployed > 0.10 and mean6 < -0.025
+    brake = deployed > 0.10 and mean6 < BRAKE_MEAN6
     # First decision as soon as the 9-bar history exists, then every 12
     # bars from there; waiting for a fixed seq phase would sit in cash
     # through the opening move the gate is meant to catch.
