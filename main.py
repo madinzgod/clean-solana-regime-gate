@@ -16,13 +16,13 @@ import makefun_bars
 
 LOOK = 9            # hours for the main momentum / regime read
 GATE_MID = 0.004    # 9h mean above this: mild regime
-GATE_FULL = 0.010   # v5: 9h mean above this: full deployment
-MID_TOTAL = 0.40    # v5: equity fraction deployed in the mild regime
+GATE_FULL = 0.012   # 9h mean above this: full deployment
+MID_TOTAL = 0.35    # equity fraction deployed in the mild regime
 FULL_TOTAL = 0.98   # equity fraction deployed in the strong regime
 TOP = 4             # names held when deployed (cap is 25% per name)
-PROBE = 0.01        # per-name probe weight while risk-off
-REBAL = 8           # v5: hours between scheduled rebalances (fresher seats)
-BRAKE_6H = -0.02    # v5: 6h mean below this: exit now, do not wait
+PROBE = 0.008       # per-name probe weight while risk-off
+REBAL = 12          # hours between scheduled rebalances
+BRAKE_6H = -0.025   # 6h mean below this: exit now, do not wait
 BAND = 0.002        # ignore target drifts smaller than this equity share
 SLIP_BPS = 300      # generous bound; real cost is fee+slippage+impact
 
@@ -65,8 +65,12 @@ class Bot:
         breadth = sum(1 for s in symbols if rets[s] > 0) / len(symbols)
         total = FULL_TOTAL if (mean > GATE_FULL and breadth >= 0.5) else MID_TOTAL
         picks = [s for s in ranked[:TOP] if rets[s] > 0] or ranked[:2]
-        weight = min(0.245, total / len(picks))
-        return {s: weight for s in picks}
+        # Score-proportional weights (v6), capped per name: the strongest
+        # name carries the most, instead of equal weight diluting it with
+        # the fourth seat. Leftover from the cap stays in cash.
+        strength = {s: max(score[s], 0.001) for s in picks}
+        denom = sum(strength.values())
+        return {s: min(0.245, total * strength[s] / denom) for s in picks}
 
     def on_batch(self, state, batch):
         for bar in batch["bars"]:
